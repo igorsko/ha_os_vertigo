@@ -5,12 +5,20 @@
       "user": {
         "title": "Collega il Vertigo in locale",
         "description": "Inserisci i parametri del tuo dispositivo. Chiudi OS Home e disabilita eventuali altre integrazioni locali del Vertigo prima della verifica. La chiave locale deve contenere 16 caratteri. Dopo il recupero della chiave non serve un account cloud.",
-        "data": {"name": "Nome", "host": "Indirizzo IP o nome host", "device_id": "ID dispositivo", "local_key": "Chiave locale"}
+        "data": {
+          "name": "Nome",
+          "host": "Indirizzo IP o nome host",
+          "device_id": "ID dispositivo",
+          "local_key": "Chiave locale"
+        }
       },
       "reconfigure": {
         "title": "Aggiorna la connessione locale",
         "description": "Inserisci il nuovo indirizzo e la chiave locale attuale. L'ID dispositivo resta invariato.",
-        "data": {"host": "Indirizzo IP o nome host", "local_key": "Chiave locale"}
+        "data": {
+          "host": "Indirizzo IP o nome host",
+          "local_key": "Chiave locale"
+        }
       }
     },
     "error": {
@@ -23,6 +31,19 @@
     }
   },
   "options": {
-    "step": {"init": {"title": "Aggiornamento locale", "data": {"poll_interval": "Intervallo di lettura in secondi (10–120)"}}}
+    "step": {
+      "init": {
+        "title": "Aggiornamento locale e calibrazione",
+        "data": {
+          "poll_interval": "Intervallo di lettura in secondi (10–120)",
+          "fan_watts": "Ventola (W)",
+          "heat_1_watts": "Resistenza livello 1 (W aggiuntivi)",
+          "heat_2_watts": "Resistenza livello 2 (W aggiuntivi)",
+          "heat_3_watts": "Resistenza livello 3 (W aggiuntivi)",
+          "heat_4_watts": "Resistenza livello 4 (W aggiuntivi)"
+        },
+        "description": "Zero indica potenza non calibrata. Inserire la potenza della ventola e la potenza aggiuntiva della resistenza per ciascun livello."
+      }
+    }
   }
 }
