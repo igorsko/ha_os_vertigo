@@ -2,7 +2,7 @@
 
 Independent custom integration for local control of the OS Home / Tuya 3.3 Vertigo variant. Uses [TinyTuya](https://github.com/jasonacox/tinytuya), without LocalTuya or a cloud connection for normal operation.
 
-**Version 0.2.3 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
+**Version 0.2.4 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
 
 ![Example Vertigo dashboard](docs/images/vertigo-dashboard.png)
 
@@ -92,3 +92,7 @@ Configure average fan watts and incremental resistance watts for each of the fou
 ## Shutdown confirmation (0.2.3)
 
 Heater OFF is written once. If the first status response is delayed or incomplete, up to three additional read-only polls are attempted at one-second intervals. Full appliance shutdown still requires explicit heater-off and fan-on confirmation in a fresh frame, followed by 30 seconds of cooling and a final state check. If confirmation fails, master power is not switched off. Hardware validation is pending.
+
+## Connection diagnostics (0.2.4)
+
+Diagnostics expose the last successful and failed communication timestamps, consecutive transport failures, the last error category and stale datapoint IDs. A transport failure invalidates cached observations; normal polling attempts recovery without replaying commands. Partial responses expire individual parameters after twice the polling interval. The error categories do not prove an authentication failure. Shutdown confirmation still requires a fresh response and retains the 30-second cooling sequence. The integration uses standard Home Assistant entities and has no dependency on Smart Heating Energy Manager.
