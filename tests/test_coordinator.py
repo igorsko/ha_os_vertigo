@@ -193,3 +193,53 @@ async def test_partial_status_expires_old_parameters(hass, entry, transport, mon
     assert "10" in result["connection"]["stale_dp_ids"]
     assert "10" not in result["parameters"]
     await coordinator.close()
+
+
+async def test_restart_requires_full_cooling_before_fan_off(hass, entry, transport, monkeypatch):
+    from custom_components.olimpia_vertigo import coordinator as module
+
+    first = VertigoCoordinator(hass, entry)
+    await first._mark_cooldown_pending()
+    await first.close()
+    coordinator = VertigoCoordinator(hass, entry)
+    clock = [100.0]
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    await coordinator.async_load_cooldown()
+    transport.status.side_effect = [
+        {"dps": {"1": True, "103": False}},
+        {"dps": {"1": True, "103": False}},
+        {"dps": {"1": False, "103": False}},
+    ]
+
+    async def sleep(delay):
+        assert delay == 30
+        transport.set_multiple_values.assert_not_called()
+        clock[0] += delay
+
+    monkeypatch.setattr(module.asyncio, "sleep", sleep)
+    await coordinator.command({"1": False})
+    transport.set_multiple_values.assert_called_once_with({"1": False})
+    assert not coordinator.cooldown_uncertain
+    await coordinator.close()
+
+
+async def test_disconnect_during_cooling_blocks_power_off(hass, entry, transport, monkeypatch):
+    from custom_components.olimpia_vertigo import coordinator as module
+
+    coordinator = VertigoCoordinator(hass, entry)
+    clock = [100.0]
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    transport.status.side_effect = [
+        {"dps": {"1": True, "103": True}},
+        {"dps": {"1": True, "103": False}},
+    ]
+
+    async def sleep(delay):
+        coordinator._record_failure("status_read_failed")
+        clock[0] += delay
+
+    monkeypatch.setattr(module.asyncio, "sleep", sleep)
+    with pytest.raises(HomeAssistantError, match="Cooling period changed"):
+        await coordinator.command({"1": False})
+    transport.set_multiple_values.assert_called_once_with({"103": False})
+    await coordinator.close()

@@ -4,12 +4,13 @@
 async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     return {
-        "integration_version": "0.2.4",
+        "integration_version": "0.2.5",
         "protocol": "3.3",
         "poll_interval": coordinator.update_interval.total_seconds(),
         "available": coordinator.last_update_success,
         "energy_method": "estimated_not_metered",
         "energy_totals": list(coordinator.energy.totals),
+        "cooldown_uncertain": coordinator.cooldown_uncertain,
         "connection": {
             "consecutive_failures": coordinator.consecutive_failures,
             "last_success": coordinator.last_success,
