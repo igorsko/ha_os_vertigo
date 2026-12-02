@@ -1,14 +1,11 @@
 """Sanitized diagnostics without connection credentials or network identity."""
 
-from .dashboard import build_view
-
 
 async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     return {
         "integration_version": "0.3.0",
         "protocol": "3.3",
-        "dashboard_view": build_view(hass, entry),
         "poll_interval": coordinator.update_interval.total_seconds(),
         "available": coordinator.last_update_success,
         "energy_method": "estimated_not_metered",
