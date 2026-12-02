@@ -16,7 +16,8 @@ from custom_components.olimpia_vertigo.switch import VertigoSwitch
 
 @pytest.fixture
 def coordinator(entry, status):
-    return SimpleNamespace(config_entry=entry, data=status, last_update_success=True, command=AsyncMock())
+    return SimpleNamespace(config_entry=entry, data=status, last_update_success=True, command=AsyncMock(),
+                           parameter_is_fresh=lambda dp: dp in status)
 
 
 async def test_fan_manual_speed_exits_preset(coordinator):
