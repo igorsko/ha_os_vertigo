@@ -136,3 +136,25 @@ async def test_reconfigure_and_options_reload(hass, entry, transport):
     await hass.async_block_till_done()
     assert entry.runtime_data.update_interval.total_seconds() == 30
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_dashboard_uses_registered_entity_ids(hass, entry, transport):
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.olimpia_vertigo.dashboard import build_view
+
+    await prepare(hass)
+    hass.config_entries._entries[entry.entry_id] = entry
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    registry = er.async_get(hass)
+    fan_id = registry.async_get_entity_id("fan", DOMAIN, "test-device_fan")
+    registry.async_update_entity(fan_id, new_entity_id="fan.renamed_vertigo")
+    view = build_view(hass, entry)
+    entities = [entity for card in view["cards"] for entity in card["entities"]]
+    assert len(entities) == 17
+    assert "fan.renamed_vertigo" in entities
+    assert fan_id not in entities
+    assert all(not card["show_header_toggle"] for card in view["cards"])
+    transport.set_multiple_values.assert_not_called()
+    assert await hass.config_entries.async_unload(entry.entry_id)
