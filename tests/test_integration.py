@@ -151,6 +151,11 @@ async def test_dashboard_uses_registered_entity_ids(hass, entry, transport):
     fan_id = registry.async_get_entity_id("fan", DOMAIN, "test-device_fan")
     registry.async_update_entity(fan_id, new_entity_id="fan.renamed_vertigo")
     view = build_view(hass, entry)
+    response = await hass.services.async_call(
+        DOMAIN, "export_dashboard", {"entry_id": entry.entry_id},
+        blocking=True, return_response=True,
+    )
+    assert response == {"views": [view]}
     entities = [entity for card in view["cards"] for entity in card["entities"]]
     assert len(entities) == 17
     assert "fan.renamed_vertigo" in entities
