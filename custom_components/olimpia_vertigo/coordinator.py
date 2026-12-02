@@ -176,6 +176,21 @@ class VertigoCoordinator(DataUpdateCoordinator):
         )
         return False
 
+    async def _power_off_locked(self):
+        """Confirm master OFF without replaying the command."""
+        frame = await self._write_locked({POWER: False})
+        for attempt in range(HEATER_CONFIRM_RETRIES + 1):
+            if frame.get(POWER) is False:
+                await self._mark_cooldown_complete()
+                return
+            if attempt < HEATER_CONFIRM_RETRIES:
+                await asyncio.sleep(HEATER_CONFIRM_INTERVAL)
+                frame = await self._read_locked()
+        self.cooldown_uncertain = True
+        self.last_error_kind = "power_off_unconfirmed"
+        self.last_failure = datetime.now(UTC).isoformat()
+        raise HomeAssistantError("Appliance shutdown was not confirmed")
+
     def _ensure_open(self):
         if self.closed:
             raise HomeAssistantError("Vertigo connection is closed")
@@ -234,9 +249,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
                 self.cooldown_uncertain = False
             delay = max(0.0, self.cooldown_until - monotonic())
             if not delay:
-                frame = await self._write_locked({POWER: False})
-                if frame.get(POWER) is False:
-                    await self._mark_cooldown_complete()
+                await self._power_off_locked()
                 return
 
         # Leave polling and explicit restart commands responsive during cooling.
@@ -249,12 +262,12 @@ class VertigoCoordinator(DataUpdateCoordinator):
                 raise HomeAssistantError("Cooling period changed; request shutdown again")
             frame = await self._read_locked()
             if frame.get(POWER) is False:
+                await self._mark_cooldown_complete()
                 return
             if frame.get(POWER) is not True or frame.get(HEAT) is not False:
+                self.cooldown_uncertain = True
                 raise HomeAssistantError("Heater or fan state changed during cooling")
-            frame = await self._write_locked({POWER: False})
-            if frame.get(POWER) is False:
-                await self._mark_cooldown_complete()
+            await self._power_off_locked()
 
     async def close(self):
         async with self.lock:
