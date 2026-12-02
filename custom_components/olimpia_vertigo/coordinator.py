@@ -1,7 +1,7 @@
 """One serialized local connection shared by every entity."""
 
 import asyncio
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 import logging
 from time import monotonic
 
@@ -42,6 +42,12 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.energy = EnergyAccounting()
         self.energy_save_pending = False
         self.energy_loaded = False
+        self.consecutive_failures = 0
+        self.last_success = None
+        self.last_failure = None
+        self.last_error_kind = None
+        self.parameter_seen = {}
+        self.last_frame_keys = set()
 
     async def async_load_energy(self):
         stored = await self.energy_store.async_load()
@@ -61,6 +67,29 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.energy_save_pending = False
         return {"totals": list(self.energy.totals)}
 
+    def _record_frame(self, frame):
+        now = monotonic()
+        self.last_success = datetime.now(UTC).isoformat()
+        if self.consecutive_failures:
+            _LOGGER.info("Vertigo local communication recovered")
+        self.consecutive_failures = 0
+        self.last_error_kind = None
+        self.last_frame_keys = set(frame)
+        self.parameter_seen.update({dp: now for dp in frame})
+
+    def _record_failure(self, kind):
+        self.consecutive_failures += 1
+        self.last_failure = datetime.now(UTC).isoformat()
+        self.last_error_kind = kind
+        self.energy.invalidate()
+        self.snapshot.clear()
+        self.parameter_seen.clear()
+        self.last_frame_keys.clear()
+
+    def parameter_is_fresh(self, dp):
+        seen = self.parameter_seen.get(dp)
+        return seen is not None and monotonic() - seen <= 2 * self.update_interval.total_seconds()
+
     async def _run(self, method, *args):
         # A cancelled caller must not release the lock while its worker owns the socket.
         task = self.hass.async_add_executor_job(method, *args)
@@ -79,16 +108,18 @@ class VertigoCoordinator(DataUpdateCoordinator):
                 raise UpdateFailed("Connection closed")
             try:
                 frame = await self._run(self.api.status)
+                self._record_frame(frame)
                 self._energy_observe(frame)
                 self.snapshot = {**self.snapshot, **frame}
                 return dict(self.snapshot)
             except VertigoError as err:
-                self.energy.invalidate()
+                self._record_failure("status_read_failed")
                 raise UpdateFailed("Vertigo is unreachable or credentials are invalid") from err
 
     async def _read_locked(self):
         """Read fresh parameters rather than trusting a merged snapshot."""
         frame = await self._run(self.api.status)
+        self._record_frame(frame)
         self._energy_observe(frame)
         self.snapshot = {**self.snapshot, **frame}
         self.async_set_updated_data(dict(self.snapshot))
@@ -96,6 +127,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
 
     async def _write_locked(self, values):
         frame = await self._run(self.api.command, values)
+        self._record_frame(frame)
         self._energy_observe(frame)
         self.snapshot = {**self.snapshot, **frame}
         self.async_set_updated_data(dict(self.snapshot))
@@ -111,6 +143,8 @@ class VertigoCoordinator(DataUpdateCoordinator):
             if attempt < HEATER_CONFIRM_RETRIES:
                 await asyncio.sleep(HEATER_CONFIRM_INTERVAL)
                 frame = await self._read_locked()
+        self.last_error_kind = "heater_off_unconfirmed"
+        self.last_failure = datetime.now(UTC).isoformat()
         _LOGGER.warning(
             "Heater OFF not confirmed after %s additional reads (DP 103: %s, DP 1: %s)",
             HEATER_CONFIRM_RETRIES,
@@ -146,7 +180,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
                         raise HomeAssistantError("Heater shutdown was not confirmed")
                     self.cooldown_until = monotonic() + COOLDOWN_SECONDS
         except VertigoError as err:
-            self.energy.invalidate()
+            self._record_failure("command_or_readback_failed")
             self.async_set_update_error(UpdateFailed("Local command failed"))
             raise HomeAssistantError("Command failed; check the Vertigo state") from err
 
