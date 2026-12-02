@@ -2,7 +2,7 @@
 
 Independent custom integration for local control of the OS Home / Tuya 3.3 Vertigo variant. Uses [TinyTuya](https://github.com/jasonacox/tinytuya), without LocalTuya or a cloud connection for normal operation.
 
-**Version 0.2.2 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
+**Version 0.2.3 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
 
 ![Example Vertigo dashboard](docs/images/vertigo-dashboard.png)
 
@@ -88,3 +88,7 @@ Community project, not affiliated with Olimpia Splendid, Tuya or Home Assistant.
 ## Energy accounting (0.2.2)
 
 Configure average fan watts and incremental resistance watts for each of the four heating levels under integration Options. Zero means uncalibrated. Use a plug power meter to measure fan-only draw and subtract it from combined heating draw at each level. No manufacturer wattage defaults are assumed. The six new sensors expose estimated electrical/thermal watts, cumulative electrical/thermal kWh and observed heating/fan hours. Electrical kWh has the energy device class and total-increasing state class for Home Assistant Energy; do not add both thermal and electrical counters as electricity consumption. Totals persist per configuration entry. Unknown samples, outages, long gaps and intervals with differing endpoint states are not integrated for the affected metric. Estimates can undercount and do not measure standby, UV, speed-specific draw or thermostat cycling between observations. Thermal watts are incremental resistance input, not measured useful heat. Abrupt shutdown may lose recent unsaved increments. No changes to cooldown control. Hardware and downstream integration compatibility still require validation.
+
+## Shutdown confirmation (0.2.3)
+
+Heater OFF is written once. If the first status response is delayed or incomplete, up to three additional read-only polls are attempted at one-second intervals. Full appliance shutdown still requires explicit heater-off and fan-on confirmation in a fresh frame, followed by 30 seconds of cooling and a final state check. If confirmation fails, master power is not switched off. Hardware validation is pending.

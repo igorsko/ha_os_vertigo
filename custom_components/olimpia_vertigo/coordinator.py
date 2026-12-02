@@ -15,6 +15,8 @@ from .const import CONF_DEVICE_ID, CONF_INTERVAL, CONF_LOCAL_KEY, DOMAIN, HEAT, 
 
 _LOGGER = logging.getLogger(__name__)
 COOLDOWN_SECONDS = 30
+HEATER_CONFIRM_RETRIES = 3
+HEATER_CONFIRM_INTERVAL = 1
 
 
 class VertigoCoordinator(DataUpdateCoordinator):
@@ -99,6 +101,24 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.async_set_updated_data(dict(self.snapshot))
         return frame
 
+    async def _confirm_heater_off_locked(self, frame, require_fan=False):
+        """Read back delayed or partial status without replaying the write."""
+        for attempt in range(HEATER_CONFIRM_RETRIES + 1):
+            if frame.get(HEAT) is False and (
+                not require_fan or frame.get(POWER) is True
+            ):
+                return True
+            if attempt < HEATER_CONFIRM_RETRIES:
+                await asyncio.sleep(HEATER_CONFIRM_INTERVAL)
+                frame = await self._read_locked()
+        _LOGGER.warning(
+            "Heater OFF not confirmed after %s additional reads (DP 103: %s, DP 1: %s)",
+            HEATER_CONFIRM_RETRIES,
+            frame.get(HEAT) if type(frame.get(HEAT)) is bool else "missing or invalid",
+            frame.get(POWER) if type(frame.get(POWER)) is bool else "missing or invalid",
+        )
+        return False
+
     def _ensure_open(self):
         if self.closed:
             raise HomeAssistantError("Vertigo connection is closed")
@@ -122,7 +142,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
                     self.cooldown_until = max(self.cooldown_until, monotonic() + COOLDOWN_SECONDS)
                 frame = await self._write_locked(values)
                 if values.get(HEAT) is False:
-                    if frame.get(HEAT) is not False:
+                    if not await self._confirm_heater_off_locked(frame):
                         raise HomeAssistantError("Heater shutdown was not confirmed")
                     self.cooldown_until = monotonic() + COOLDOWN_SECONDS
         except VertigoError as err:
@@ -141,7 +161,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
                 raise HomeAssistantError("Cannot confirm heater and fan state")
             if frame[HEAT]:
                 frame = await self._write_locked({HEAT: False})
-                if frame.get(HEAT) is not False or frame.get(POWER) is not True:
+                if not await self._confirm_heater_off_locked(frame, require_fan=True):
                     raise HomeAssistantError("Cannot confirm heater off with fan running")
                 self.cooldown_until = monotonic() + COOLDOWN_SECONDS
             delay = max(0.0, self.cooldown_until - monotonic())
