@@ -11,6 +11,7 @@ async def async_setup_entry(hass, entry):
     coordinator = VertigoCoordinator(hass, entry)
     try:
         await coordinator.async_load_energy()
+        await coordinator.async_load_cooldown()
         await coordinator.async_config_entry_first_refresh()
         entry.runtime_data = coordinator
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
