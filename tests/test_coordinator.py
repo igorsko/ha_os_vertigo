@@ -243,3 +243,36 @@ async def test_disconnect_during_cooling_blocks_power_off(hass, entry, transport
         await coordinator.command({"1": False})
     transport.set_multiple_values.assert_called_once_with({"103": False})
     await coordinator.close()
+
+
+async def test_master_off_requires_confirmation(hass, entry, transport, monkeypatch):
+    from custom_components.olimpia_vertigo import coordinator as module
+
+    coordinator = VertigoCoordinator(hass, entry)
+    coordinator.cooldown_uncertain = False
+    monkeypatch.setattr(module, "HEATER_CONFIRM_INTERVAL", 0)
+    transport.status.return_value = {"dps": {"1": True, "103": False}}
+    with pytest.raises(HomeAssistantError, match="Appliance shutdown was not confirmed"):
+        await coordinator.command({"1": False})
+    transport.set_multiple_values.assert_called_once_with({"1": False})
+    assert coordinator.cooldown_uncertain
+    assert coordinator.last_error_kind == "power_off_unconfirmed"
+    await coordinator.close()
+
+
+async def test_master_off_delayed_confirmation(hass, entry, transport, monkeypatch):
+    from custom_components.olimpia_vertigo import coordinator as module
+
+    coordinator = VertigoCoordinator(hass, entry)
+    coordinator.cooldown_uncertain = False
+    monkeypatch.setattr(module, "HEATER_CONFIRM_INTERVAL", 0)
+    transport.status.side_effect = [
+        {"dps": {"1": True, "103": False}},
+        {"dps": {"103": False}},
+        {"dps": {"1": False, "103": False}},
+    ]
+    await coordinator.command({"1": False})
+    transport.set_multiple_values.assert_called_once_with({"1": False})
+    assert coordinator.data["1"] is False
+    assert not coordinator.cooldown_uncertain
+    await coordinator.close()
