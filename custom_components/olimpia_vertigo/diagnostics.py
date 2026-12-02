@@ -4,7 +4,7 @@
 async def async_get_config_entry_diagnostics(hass, entry):
     coordinator = entry.runtime_data
     return {
-        "integration_version": "0.3.0",
+        "integration_version": "0.4.0",
         "protocol": "3.3",
         "poll_interval": coordinator.update_interval.total_seconds(),
         "available": coordinator.last_update_success,
