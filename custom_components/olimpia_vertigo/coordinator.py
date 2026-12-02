@@ -36,6 +36,8 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.snapshot = {}
         self.closed = False
         self.cooldown_until = 0.0
+        self.cooldown_uncertain = True
+        self.cooldown_store = Store(hass, 1, f"{DOMAIN}.cooldown.{entry.entry_id}")
         self.command_generation = 0
         self.shutdown_lock = asyncio.Lock()
         self.energy_store = Store(hass, 1, f"{DOMAIN}.energy.{entry.entry_id}")
@@ -48,6 +50,23 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.last_error_kind = None
         self.parameter_seen = {}
         self.last_frame_keys = set()
+
+    async def async_load_cooldown(self):
+        """Restart with a conservative full cooling period on the next OFF request."""
+        stored = await self.cooldown_store.async_load()
+        # Even a clean previous state cannot rule out external heater use while offline.
+        self.cooldown_uncertain = True
+        if not isinstance(stored, dict) or stored.get("pending") is not False:
+            self.cooldown_until = monotonic() + COOLDOWN_SECONDS
+
+    async def _mark_cooldown_pending(self):
+        self.cooldown_uncertain = True
+        await self.cooldown_store.async_save({"pending": True})
+
+    async def _mark_cooldown_complete(self):
+        await self.cooldown_store.async_save({"pending": False})
+        self.cooldown_uncertain = False
+        self.cooldown_until = 0.0
 
     async def async_load_energy(self):
         stored = await self.energy_store.async_load()
@@ -78,6 +97,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.parameter_seen.update({dp: now for dp in frame})
 
     def _record_failure(self, kind):
+        self.cooldown_uncertain = True
         self.consecutive_failures += 1
         self.last_failure = datetime.now(UTC).isoformat()
         self.last_error_kind = kind
@@ -171,7 +191,10 @@ class VertigoCoordinator(DataUpdateCoordinator):
                 if values.get(POWER) is True or values.get(HEAT) is True:
                     # Explicit restart supersedes a pending full shutdown.
                     self.command_generation += 1
+                    if values.get(HEAT) is True:
+                        await self._mark_cooldown_pending()
                 if values.get(HEAT) is False:
+                    await self._mark_cooldown_pending()
                     # A later fan-off request must still honor the cooling period.
                     self.cooldown_until = max(self.cooldown_until, monotonic() + COOLDOWN_SECONDS)
                 frame = await self._write_locked(values)
@@ -179,6 +202,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
                     if not await self._confirm_heater_off_locked(frame):
                         raise HomeAssistantError("Heater shutdown was not confirmed")
                     self.cooldown_until = monotonic() + COOLDOWN_SECONDS
+                    self.cooldown_uncertain = False
         except VertigoError as err:
             self._record_failure("command_or_readback_failed")
             self.async_set_update_error(UpdateFailed("Local command failed"))
@@ -190,17 +214,26 @@ class VertigoCoordinator(DataUpdateCoordinator):
             generation = self.command_generation
             frame = await self._read_locked()
             if frame.get(POWER) is False:
+                await self._mark_cooldown_complete()
                 return
             if frame.get(POWER) is not True or type(frame.get(HEAT)) is not bool:
                 raise HomeAssistantError("Cannot confirm heater and fan state")
             if frame[HEAT]:
+                await self._mark_cooldown_pending()
                 frame = await self._write_locked({HEAT: False})
                 if not await self._confirm_heater_off_locked(frame, require_fan=True):
                     raise HomeAssistantError("Cannot confirm heater off with fan running")
                 self.cooldown_until = monotonic() + COOLDOWN_SECONDS
+                self.cooldown_uncertain = False
+            elif self.cooldown_uncertain:
+                await self._mark_cooldown_pending()
+                self.cooldown_until = monotonic() + COOLDOWN_SECONDS
+                self.cooldown_uncertain = False
             delay = max(0.0, self.cooldown_until - monotonic())
             if not delay:
-                await self._write_locked({POWER: False})
+                frame = await self._write_locked({POWER: False})
+                if frame.get(POWER) is False:
+                    await self._mark_cooldown_complete()
                 return
 
         # Leave polling and explicit restart commands responsive during cooling.
@@ -209,14 +242,16 @@ class VertigoCoordinator(DataUpdateCoordinator):
             self._ensure_open()
             if generation != self.command_generation:
                 return
-            if monotonic() < self.cooldown_until:
+            if self.cooldown_uncertain or monotonic() < self.cooldown_until:
                 raise HomeAssistantError("Cooling period changed; request shutdown again")
             frame = await self._read_locked()
             if frame.get(POWER) is False:
                 return
             if frame.get(POWER) is not True or frame.get(HEAT) is not False:
                 raise HomeAssistantError("Heater or fan state changed during cooling")
-            await self._write_locked({POWER: False})
+            frame = await self._write_locked({POWER: False})
+            if frame.get(POWER) is False:
+                await self._mark_cooldown_complete()
 
     async def close(self):
         async with self.lock:
