@@ -8,6 +8,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .api import VertigoAPI, VertigoError, validate_credentials
+from .energy import POWER_KEYS
 from .const import CONF_DEVICE_ID, CONF_INTERVAL, CONF_LOCAL_KEY, DOMAIN, POWER
 
 
@@ -95,6 +96,11 @@ class VertigoOptionsFlow(config_entries.OptionsFlow):
                     vol.Required(
                         CONF_INTERVAL, default=self.config_entry.options.get(CONF_INTERVAL, 15)
                     ): vol.All(vol.Coerce(int), vol.Range(min=10, max=120)),
+                    **{
+                        vol.Optional(key, default=self.config_entry.options.get(key, 0)):
+                        vol.All(vol.Coerce(float), vol.Range(min=0, max=5000))
+                        for key in POWER_KEYS
+                    },
                 }
             ),
         )
