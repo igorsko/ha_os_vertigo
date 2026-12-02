@@ -96,3 +96,7 @@ Heater OFF is written once. If the first status response is delayed or incomplet
 ## Connection diagnostics (0.2.4)
 
 Diagnostics expose the last successful and failed communication timestamps, consecutive transport failures, the last error category and stale datapoint IDs. A transport failure invalidates cached observations; normal polling attempts recovery without replaying commands. Partial responses expire individual parameters after twice the polling interval. The error categories do not prove an authentication failure. Shutdown confirmation still requires a fresh response and retains the 30-second cooling sequence. The integration uses standard Home Assistant entities and has no dependency on Smart Heating Energy Manager.
+
+## Persistent cooling guard (0.2.5)
+
+Cooling intent is stored before heater commands. After a restart or communication failure, a new full shutdown request requires a fresh confirmed heater-off state and a conservative 30-second delay. A loss of communication or observed heater reactivation during cooling invalidates the pending shutdown. Shutdown commands are never replayed automatically after restart. Physical validation remains required.
