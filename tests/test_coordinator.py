@@ -151,3 +151,45 @@ async def test_fan_off_delayed_confirmation(hass, entry, transport, monkeypatch)
         call({"103": False}), call({"1": False})
     ]
     await coordinator.close()
+
+
+async def test_connection_recovers_without_replaying_commands(hass, entry, transport):
+    from homeassistant.helpers.update_coordinator import UpdateFailed
+
+    coordinator = VertigoCoordinator(hass, entry)
+    coordinator.data = await coordinator._async_update_data()
+    assert coordinator.last_success
+    assert coordinator.parameter_is_fresh("10")
+    transport.status.return_value = {"Error": "offline"}
+    for count in (1, 2):
+        with pytest.raises(UpdateFailed):
+            await coordinator._async_update_data()
+        assert coordinator.consecutive_failures == count
+        assert not coordinator.parameter_is_fresh("10")
+    transport.status.return_value = {"dps": {"1": False}}
+    coordinator.data = await coordinator._async_update_data()
+    assert coordinator.consecutive_failures == 0
+    assert coordinator.last_error_kind is None
+    assert coordinator.last_failure
+    assert "10" not in coordinator.data
+    transport.set_multiple_values.assert_not_called()
+    await coordinator.close()
+
+
+async def test_partial_status_expires_old_parameters(hass, entry, transport, monkeypatch):
+    from custom_components.olimpia_vertigo import coordinator as module
+
+    clock = [100.0]
+    monkeypatch.setattr(module, "monotonic", lambda: clock[0])
+    coordinator = VertigoCoordinator(hass, entry)
+    coordinator.data = await coordinator._async_update_data()
+    clock[0] += 31
+    transport.status.return_value = {"dps": {"1": False}}
+    coordinator.data = await coordinator._async_update_data()
+    assert coordinator.parameter_is_fresh("1")
+    assert not coordinator.parameter_is_fresh("10")
+    entry.runtime_data = coordinator
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert "10" in result["connection"]["stale_dp_ids"]
+    assert "10" not in result["parameters"]
+    await coordinator.close()
