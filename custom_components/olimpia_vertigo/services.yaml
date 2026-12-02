@@ -1,0 +1,11 @@
+export_dashboard:
+  name: Esporta plancia Vertigo
+  description: Genera la configurazione della plancia senza modificare Home Assistant.
+  fields:
+    entry_id:
+      name: Dispositivo
+      description: Configurazione Vertigo da esportare.
+      required: true
+      selector:
+        config_entry:
+          integration: olimpia_vertigo
