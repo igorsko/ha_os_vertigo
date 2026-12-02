@@ -6,9 +6,11 @@ import logging
 from time import monotonic
 
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import VertigoAPI, VertigoError
+from .energy import EnergyAccounting
 from .const import CONF_DEVICE_ID, CONF_INTERVAL, CONF_LOCAL_KEY, DOMAIN, HEAT, POWER
 
 _LOGGER = logging.getLogger(__name__)
@@ -25,7 +27,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
             name=DOMAIN,
             config_entry=entry,
             update_interval=timedelta(seconds=entry.options.get(CONF_INTERVAL, 15)),
-            always_update=False,
+            always_update=True,
         )
         self.api = VertigoAPI(entry.data[CONF_DEVICE_ID], entry.data["host"], entry.data[CONF_LOCAL_KEY])
         self.lock = asyncio.Lock()
@@ -34,6 +36,21 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.cooldown_until = 0.0
         self.command_generation = 0
         self.shutdown_lock = asyncio.Lock()
+        self.energy_store = Store(hass, 1, f"{DOMAIN}.energy.{entry.entry_id}")
+        self.energy = EnergyAccounting()
+
+    async def async_load_energy(self):
+        stored = await self.energy_store.async_load()
+        self.energy = EnergyAccounting((stored or {}).get("totals"))
+
+    def _energy_observe(self, frame):
+        self.energy.observe(
+            frame, self.config_entry.options, monotonic(),
+            self.update_interval.total_seconds() * 2,
+        )
+        self.energy_store.async_delay_save(
+            lambda: {"totals": self.energy.totals}, 30
+        )
 
     async def _run(self, method, *args):
         # A cancelled caller must not release the lock while its worker owns the socket.
@@ -52,20 +69,25 @@ class VertigoCoordinator(DataUpdateCoordinator):
             if self.closed:
                 raise UpdateFailed("Connection closed")
             try:
-                self.snapshot = {**self.snapshot, **await self._run(self.api.status)}
+                frame = await self._run(self.api.status)
+                self._energy_observe(frame)
+                self.snapshot = {**self.snapshot, **frame}
                 return dict(self.snapshot)
             except VertigoError as err:
+                self.energy.invalidate()
                 raise UpdateFailed("Vertigo is unreachable or credentials are invalid") from err
 
     async def _read_locked(self):
         """Read fresh parameters rather than trusting a merged snapshot."""
         frame = await self._run(self.api.status)
+        self._energy_observe(frame)
         self.snapshot = {**self.snapshot, **frame}
         self.async_set_updated_data(dict(self.snapshot))
         return frame
 
     async def _write_locked(self, values):
         frame = await self._run(self.api.command, values)
+        self._energy_observe(frame)
         self.snapshot = {**self.snapshot, **frame}
         self.async_set_updated_data(dict(self.snapshot))
         return frame
@@ -97,6 +119,7 @@ class VertigoCoordinator(DataUpdateCoordinator):
                         raise HomeAssistantError("Heater shutdown was not confirmed")
                     self.cooldown_until = monotonic() + COOLDOWN_SECONDS
         except VertigoError as err:
+            self.energy.invalidate()
             self.async_set_update_error(UpdateFailed("Local command failed"))
             raise HomeAssistantError("Command failed; check the Vertigo state") from err
 
@@ -138,3 +161,4 @@ class VertigoCoordinator(DataUpdateCoordinator):
         async with self.lock:
             self.closed = True
             await self._run(self.api.close)
+            await self.energy_store.async_save({"totals": self.energy.totals})
