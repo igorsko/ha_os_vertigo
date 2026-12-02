@@ -38,9 +38,12 @@ class VertigoCoordinator(DataUpdateCoordinator):
         self.shutdown_lock = asyncio.Lock()
         self.energy_store = Store(hass, 1, f"{DOMAIN}.energy.{entry.entry_id}")
         self.energy = EnergyAccounting()
+        self.energy_save_pending = False
+        self.energy_loaded = False
 
     async def async_load_energy(self):
         stored = await self.energy_store.async_load()
+        self.energy_loaded = True
         self.energy = EnergyAccounting((stored or {}).get("totals"))
 
     def _energy_observe(self, frame):
@@ -48,9 +51,13 @@ class VertigoCoordinator(DataUpdateCoordinator):
             frame, self.config_entry.options, monotonic(),
             self.update_interval.total_seconds() * 2,
         )
-        self.energy_store.async_delay_save(
-            lambda: {"totals": self.energy.totals}, 30
-        )
+        if not self.energy_save_pending:
+            self.energy_save_pending = True
+            self.energy_store.async_delay_save(self._energy_save_data, 30)
+
+    def _energy_save_data(self):
+        self.energy_save_pending = False
+        return {"totals": list(self.energy.totals)}
 
     async def _run(self, method, *args):
         # A cancelled caller must not release the lock while its worker owns the socket.
@@ -161,4 +168,5 @@ class VertigoCoordinator(DataUpdateCoordinator):
         async with self.lock:
             self.closed = True
             await self._run(self.api.close)
-            await self.energy_store.async_save({"totals": self.energy.totals})
+            if self.energy_loaded:
+                await self.energy_store.async_save({"totals": list(self.energy.totals)})
