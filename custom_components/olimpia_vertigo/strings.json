@@ -5,12 +5,20 @@
       "user": {
         "title": "Connect your Vertigo locally",
         "description": "Enter your device's parameters. Close OS Home and disable other local integrations for this device before testing the connection. The local key must contain 16 characters. No cloud account is required after key retrieval.",
-        "data": {"name": "Name", "host": "IP address or hostname", "device_id": "Device ID", "local_key": "Local key"}
+        "data": {
+          "name": "Name",
+          "host": "IP address or hostname",
+          "device_id": "Device ID",
+          "local_key": "Local key"
+        }
       },
       "reconfigure": {
         "title": "Update the local connection",
         "description": "Enter the new address and current local key. Device ID remains unchanged.",
-        "data": {"host": "IP address or hostname", "local_key": "Local key"}
+        "data": {
+          "host": "IP address or hostname",
+          "local_key": "Local key"
+        }
       }
     },
     "error": {
@@ -23,6 +31,19 @@
     }
   },
   "options": {
-    "step": {"init": {"title": "Local polling", "data": {"poll_interval": "Polling interval in seconds (10–120)"}}}
+    "step": {
+      "init": {
+        "title": "Local polling and calibration",
+        "data": {
+          "poll_interval": "Polling interval in seconds (10–120)",
+          "fan_watts": "Fan (W)",
+          "heat_1_watts": "Heater level 1 (incremental W)",
+          "heat_2_watts": "Heater level 2 (incremental W)",
+          "heat_3_watts": "Heater level 3 (incremental W)",
+          "heat_4_watts": "Heater level 4 (incremental W)"
+        },
+        "description": "Zero means uncalibrated. Enter fan draw and incremental heater draw for each level."
+      }
+    }
   }
 }
