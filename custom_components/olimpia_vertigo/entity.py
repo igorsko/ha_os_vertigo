@@ -25,7 +25,10 @@ class VertigoEntity(CoordinatorEntity):
 
     @property
     def available(self):
-        return super().available and all(dp in self.coordinator.data for dp in self.required)
+        return super().available and all(
+            dp in (self.coordinator.data or {}) and self.coordinator.parameter_is_fresh(dp)
+            for dp in self.required
+        )
 
     def value(self, dp):
-        return (self.coordinator.data or {}).get(dp)
+        return (self.coordinator.data or {}).get(dp) if self.coordinator.parameter_is_fresh(dp) else None
