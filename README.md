@@ -2,7 +2,7 @@
 
 Independent custom integration for local control of the OS Home / Tuya 3.3 Vertigo variant. Uses [TinyTuya](https://github.com/jasonacox/tinytuya), without LocalTuya or a cloud connection for normal operation.
 
-**Version 0.3.0 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
+**Version 0.4.0 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
 
 ![Example Vertigo dashboard](docs/images/vertigo-dashboard.png)
 
@@ -19,7 +19,7 @@ Independent custom integration for local control of the OS Home / Tuya 3.3 Verti
 - Timer disabled or 1–8 hours, remaining minutes and raw fault code.
 - Manual setup wizard, connection check, address/key reconfiguration and configurable polling.
 
-Heater OFF disables heating while preserving fan power. Fan OFF switches off the whole appliance after confirming heater OFF and allowing 30 seconds of cooling when heating was active. An explicit restart supersedes pending shutdown. On communication failure, the integration does not send an unconfirmed power-off command. This software sequence is not a substitute for hardware protection and cannot control shutdowns initiated outside Home Assistant. The countdown is held in memory; restarting or unloading Home Assistant can interrupt it. The device's own timer, physical controls and other clients are outside this coordination. Setting a temperature does not turn heating on. Manual fan speed returns the fan preset to Normal. No commands are replayed automatically after reconnecting.
+Heater OFF disables heating while preserving fan power. Fan OFF switches off the whole appliance after confirming heater OFF and allowing 30 seconds of cooling when heating was active. An explicit restart supersedes pending shutdown. On communication failure, the integration does not send an unconfirmed power-off command. This software sequence is not a substitute for hardware protection and cannot control shutdowns initiated outside Home Assistant. The countdown uses a monotonic clock and cooling intent is persisted; a restart requires a new shutdown request and conservative cooling interval. The device's own timer, physical controls and other clients are outside this coordination. Setting a temperature does not turn heating on. Manual fan speed returns the fan preset to Normal. No commands are replayed automatically after reconnecting.
 
 ## Requirements
 
@@ -104,3 +104,7 @@ Cooling intent is stored before heater commands. After a restart or communicatio
 ## Optional dashboard (0.3.0)
 
 In Developer Tools → Actions, run `olimpia_vertigo.export_dashboard` and select your Vertigo configuration entry. Copy the returned `views` configuration into a new dashboard's raw configuration editor, or append its single view to an existing `views` list (JSON is valid YAML). It groups ventilation, heating, functions, estimated energy and diagnostics, using the actual enabled entity IDs including renamed entities. The integration does not create, replace or modify dashboards automatically. No custom frontend dependency or Smart Heating Energy Manager dependency is required. Review the view before saving. Existing dashboards remain untouched.
+
+## Final shutdown confirmation (0.4.0)
+
+Master OFF now requires an explicit readback of power OFF, with bounded read-only retries. An ambiguous response is reported as an error rather than success, and the cooling guard remains uncertain. No write is replayed by the coordinator. See [physical validation checklist](docs/physical-validation.md) before considering a stable release.
