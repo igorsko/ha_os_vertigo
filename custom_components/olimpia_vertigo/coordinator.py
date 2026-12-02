@@ -93,6 +93,9 @@ class VertigoCoordinator(DataUpdateCoordinator):
             _LOGGER.info("Vertigo local communication recovered")
         self.consecutive_failures = 0
         self.last_error_kind = None
+        # External controls can reactivate heat during a cooling interval.
+        if frame.get(HEAT) is True:
+            self.cooldown_uncertain = True
         self.last_frame_keys = set(frame)
         self.parameter_seen.update({dp: now for dp in frame})
 
