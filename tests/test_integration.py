@@ -42,8 +42,26 @@ async def test_load_all_platforms_and_unload(hass, entry, transport):
             )
         )
     ]
-    assert len(states) == 11
-    assert all(state.state not in ("unknown", "unavailable") for state in states)
+    assert len(states) == 17
+    by_id = {state.entity_id: state for state in states}
+    for suffix, device_class, unit, state_class in (
+        ("potenza_elettrica_stimata", "power", "W", "measurement"),
+        ("potenza_termica_stimata", "power", "W", "measurement"),
+        ("consumo_energetico_stimato", "energy", "kWh", "total_increasing"),
+        ("energia_termica_stimata", "energy", "kWh", "total_increasing"),
+        ("ore_riscaldamento", "duration", "h", "total_increasing"),
+        ("ore_ventilazione", "duration", "h", "total_increasing"),
+    ):
+        state = by_id[f"sensor.test_vertigo_{suffix}"]
+        assert state.attributes["device_class"] == device_class
+        assert state.attributes["unit_of_measurement"] == unit
+        assert state.attributes["state_class"] == state_class
+        assert state.state != "unavailable"
+    assert all(
+        state.state not in ("unknown", "unavailable")
+        for state in states
+        if not state.entity_id.endswith(("potenza_elettrica_stimata", "potenza_termica_stimata"))
+    )
     coordinator = entry.runtime_data
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert coordinator.closed
