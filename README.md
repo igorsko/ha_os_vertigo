@@ -2,7 +2,7 @@
 
 Independent custom integration for local control of the OS Home / Tuya 3.3 Vertigo variant. Uses [TinyTuya](https://github.com/jasonacox/tinytuya), without LocalTuya or a cloud connection for normal operation.
 
-**Version 0.2.4 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
+**Version 0.3.0 (pending validation)** adds estimated energy accounting and preserves coordinated heater cooldown. The parameter map comes from an OS Home device schema and commands previously checked through LocalTuya. Automated tests target Home Assistant 2026.10.0 with a simulated transport; the standalone integration and cooldown sequence have not yet been validated on physical hardware. Compatibility with other Vertigo variants is unverified.
 
 ![Example Vertigo dashboard](docs/images/vertigo-dashboard.png)
 
@@ -100,3 +100,7 @@ Diagnostics expose the last successful and failed communication timestamps, cons
 ## Persistent cooling guard (0.2.5)
 
 Cooling intent is stored before heater commands. After a restart or communication failure, a new full shutdown request requires a fresh confirmed heater-off state and a conservative 30-second delay. A loss of communication or observed heater reactivation during cooling invalidates the pending shutdown. Shutdown commands are never replayed automatically after restart. Physical validation remains required.
+
+## Optional dashboard (0.3.0)
+
+Download integration diagnostics and copy the `dashboard_view` object into the `views` list of a new or existing Lovelace dashboard using its raw configuration editor (JSON is valid YAML). It groups ventilation, heating, functions, estimated energy and diagnostics, using the actual enabled entity IDs including renamed entities. The integration does not create, replace or modify dashboards automatically. No custom frontend dependency or Smart Heating Energy Manager dependency is required. Review the view before saving. Existing dashboards remain untouched.
